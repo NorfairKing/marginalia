@@ -397,4 +397,12 @@ process x = x + 1
         assert!(scope.start <= 2);
         assert!(scope.end >= 3);
     }
+
+    #[test]
+    fn haskell_pragmas_parse() {
+        let source = include_str!("../tests/fixtures/pragmas.hs");
+        let lang = language_for_extension("hs").unwrap();
+        let tree = parse(source, lang).unwrap();
+        assert!(!tree.root_node().has_error());
+    }
 }
