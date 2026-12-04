@@ -1,0 +1,9 @@
+[env]
+# The external scanners of the tree-sitter grammars use tree-sitter's array.h,
+# which writes an array's `contents` through a pointer to a generic `Array`
+# struct and then reads it back through the grammar's own struct type.
+# That violates strict aliasing, so GCC 16 may keep using the pointer from
+# before a realloc, which corrupts the heap (seen in the Haskell scanner).
+# Remove this once every grammar crate ships an array.h that assigns `contents`
+# through the array's own type.
+CFLAGS = "-fno-strict-aliasing"
