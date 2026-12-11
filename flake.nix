@@ -39,6 +39,7 @@
       marginalia = craneLib.buildPackage (commonArgs // {
         inherit cargoArtifacts;
         doCheck = false;
+        meta.license = pkgs.lib.licenses.agpl3Plus;
       });
 
       pre-commit = pre-commit-hooks.lib.${system}.run {
