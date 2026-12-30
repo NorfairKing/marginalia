@@ -92,6 +92,10 @@ that participates in the group but has no description of its own.
 Every `[check:ref]` must have a matching `[check:tag]` (marginalia
 errors otherwise). A `[check:tag]` can exist alone.
 
+Marginalia checks this in the whole repository, whatever changed.
+It also does so when it cannot diff against the base branch, such as in
+a Nix sandbox.
+
 ```rust
 // [check:tag WireFormat] Keep the encoder and decoder in sync.
 fn encode(msg: &Message) -> Vec<u8> {

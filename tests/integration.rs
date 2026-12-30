@@ -219,6 +219,111 @@ fn orphan_ref_errors() {
 }
 
 #[test]
+fn orphan_ref_errors_without_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    setup_repo(repo);
+
+    fs::write(
+        repo.join("decoder.rs"),
+        "// [check:ref WireFormat]\nfn decode() {}\n",
+    )
+    .unwrap();
+    git(repo, &["add", "decoder.rs"]);
+    git(repo, &["commit", "-m", "add decoder"]);
+
+    let output = Command::new(marginalia_bin())
+        .args(["--base", "HEAD"])
+        .current_dir(repo)
+        .output()
+        .expect("failed to run marginalia");
+    assert!(
+        !output.status.success(),
+        "marginalia should exit with error for orphan ref without changes"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("no matching [check:tag WireFormat]"),
+        "stderr should mention the orphan ref: {}",
+        stderr
+    );
+}
+
+// A Nix sandbox only has a fresh repository, without the base branch.
+#[test]
+fn orphan_ref_errors_without_base_branch() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    setup_repo(repo);
+
+    fs::write(
+        repo.join("decoder.rs"),
+        "// [check:ref WireFormat]\nfn decode() {}\n",
+    )
+    .unwrap();
+    git(repo, &["add", "decoder.rs"]);
+
+    let output = Command::new(marginalia_bin())
+        .args(["--base", "nonexistent"])
+        .current_dir(repo)
+        .output()
+        .expect("failed to run marginalia");
+    assert!(
+        !output.status.success(),
+        "marginalia should exit with error for orphan ref without a base branch"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("no matching [check:tag WireFormat]"),
+        "stderr should mention the orphan ref: {}",
+        stderr
+    );
+}
+
+#[test]
+fn dead_pattern_errors_without_base_branch() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    setup_repo(repo);
+
+    fs::write(
+        repo.join(".marginalia"),
+        "when nonexistent/**/*.xyz changes:\n  Update the docs\n",
+    )
+    .unwrap();
+
+    let output = Command::new(marginalia_bin())
+        .args(["--base", "nonexistent"])
+        .current_dir(repo)
+        .output()
+        .expect("failed to run marginalia");
+    assert!(
+        !output.status.success(),
+        "marginalia should exit with error for dead pattern without a base branch"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("nonexistent/**/*.xyz"),
+        "stderr should include the pattern: {}",
+        stderr
+    );
+}
+
+#[test]
+fn missing_base_branch_is_fine_with_valid_annotations() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    setup_repo(repo);
+
+    let output = Command::new(marginalia_bin())
+        .args(["--base", "nonexistent"])
+        .current_dir(repo)
+        .output()
+        .expect("failed to run marginalia");
+    assert!(output.status.success());
+}
+
+#[test]
 fn lone_tag_is_fine() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();

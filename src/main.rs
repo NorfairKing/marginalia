@@ -50,6 +50,37 @@ fn main() {
     let watchfile_content = fs::read_to_string(&watchfile_path).unwrap_or_default();
     let config = watchfile::parse_config(&watchfile_content);
 
+    // These validations do not depend on what changed, so they come before the
+    // diff, which fails in a Nix sandbox because the base branch is not there.
+    let all_annotations = collect_all_annotations(repo_path, &config.custom_comments);
+
+    // Validate that every pattern matches at least one tracked file.
+    let tracked = tracked_file_paths(repo_path);
+    let dead = dead_patterns(&all_annotations, &tracked);
+    if !dead.is_empty() {
+        for (ann, pattern) in &dead {
+            eprintln!(
+                "error: pattern '{}' in {}:{} matches no files in the repository",
+                pattern, ann.file_path, ann.line,
+            );
+        }
+        process::exit(1);
+    }
+
+    let tag_annotations = collect_tag_annotations(repo_path, &config.custom_comments);
+
+    // Validate that every [check:ref] has a matching [check:tag].
+    let orphans = orphan_refs(&tag_annotations);
+    if !orphans.is_empty() {
+        for (ann, name) in &orphans {
+            eprintln!(
+                "error: [check:ref {}] in {}:{} has no matching [check:tag {}]",
+                name, ann.file_path, ann.line, name,
+            );
+        }
+        process::exit(1);
+    }
+
     let base = match &cli.base {
         Some(b) => b.clone(),
         None => match &config.base {
@@ -117,40 +148,11 @@ fn main() {
         parsed_files.push((idx, ParsedFile { annotations, source, tree }));
     }
 
-    // Phase 2: find [check:all] annotations
-    let all_annotations = collect_all_annotations(repo_path, &config.custom_comments);
-
-    // Validate that every pattern matches at least one tracked file.
-    let tracked = tracked_file_paths(repo_path);
-    let dead = dead_patterns(&all_annotations, &tracked);
-    if !dead.is_empty() {
-        for (ann, pattern) in &dead {
-            eprintln!(
-                "error: pattern '{}' in {}:{} matches no files in the repository",
-                pattern, ann.file_path, ann.line,
-            );
-        }
-        process::exit(1);
-    }
-
+    // Phase 2: activate [check:all] annotations
     let active = active_all_annotations(&all_annotations, &changed_files);
     all_checks.extend(active);
 
-    // Phase 3: find [check:tag] and [check:ref] annotations
-    let tag_annotations = collect_tag_annotations(repo_path, &config.custom_comments);
-
-    // Validate that every [check:ref] has a matching [check:tag].
-    let orphans = orphan_refs(&tag_annotations);
-    if !orphans.is_empty() {
-        for (ann, name) in &orphans {
-            eprintln!(
-                "error: [check:ref {}] in {}:{} has no matching [check:tag {}]",
-                name, ann.file_path, ann.line, name,
-            );
-        }
-        process::exit(1);
-    }
-
+    // Phase 3: activate [check:tag] and [check:ref] annotations
     let per_file: Vec<_> = parsed_files
         .iter()
         .map(|(idx, pf)| {
